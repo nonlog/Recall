@@ -34,11 +34,12 @@ including agents acting for a contributor, follows these rules;
 ## Fork preservation contract
 
 This repository is the `nonlog/Recall` fork. Before any upstream merge/rebase,
-read `FORK_FEATURES.md` and `HANDOFF.md`. `FORK_FEATURES.md` is the authoritative
+read `FORK_FEATURES.md`. `FORK_FEATURES.md` is the authoritative
 list of retained fork behavior. Do not drop a listed feature just because
 upstream lacks it or has refactored the surrounding code; either preserve the
 behavior additively or prove the upstream implementation is equivalent. Update
-the contract and handoff whenever a retained feature is deliberately changed.
+`FORK_FEATURES.md` whenever a retained feature is deliberately changed. Keep any
+local session handoff notes strictly under `.local/` (never committed).
 
 - `make check` is required before push and is the CI gate: dependency audit,
   format check, workspace Clippy with `--all-targets --features bench`, then

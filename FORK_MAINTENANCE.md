@@ -2,8 +2,8 @@
 
 This repository is the customized nonlog/Recall fork of samzong/Recall.
 
-FORK_FEATURES.md is the authoritative behavior contract. HANDOFF.md records the
-implementation and deployment history.
+FORK_FEATURES.md is the authoritative behavior contract. Keep any local
+session handoff notes under `.local/` rather than tracking them in Git.
 
 ## Automated upstream synchronization
 
@@ -92,7 +92,7 @@ removes one of the fork-specific paths.
     make check
     git push origin HEAD
 
-Then inspect the candidate against `FORK_FEATURES.md` and `HANDOFF.md`. A
+Then inspect the candidate against `FORK_FEATURES.md`. A
 clean candidate is pushed to `main` automatically by the workflow after the
 same gates pass.
 

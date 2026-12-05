@@ -9,15 +9,15 @@ top of upstream Recall. These items are intentional product behavior, not
 
 Before merging or rebasing a new upstream release:
 
-1. Read this file and `HANDOFF.md` before resolving conflicts.
+1. Read this file before resolving conflicts.
 2. Compare every feature below against the proposed merge tree. An upstream
    implementation may replace a fork implementation only when it preserves the
    same user-visible behavior and data-safety guarantees.
 3. Keep the upstream adapter/runtime implementation when possible and re-apply
    fork behavior as small additive patches. Do not revive retired fork adapters
    just to avoid adapting to upstream.
-4. Run `make check` before push, then exercise the LOG smoke checks listed below.
-5. Update this file and `HANDOFF.md` in the same change whenever a retained fork
+4. Run `make check` before push, then exercise the local Windows smoke checks listed below.
+5. Update this file in the same change whenever a retained fork
    feature is intentionally added, changed, or retired.
 6. For commits created by an agent, author and committer must both be
    `Codex <codex@openai.com>`.
@@ -200,7 +200,7 @@ Do not reintroduce these merely because they exist in old commits:
 - The old `Primary/Subagents/All` top-level TUI filter.
 - The custom `oh-my-pi` adapter/source. Upstream `omp` is authoritative.
 
-## LOG smoke checks after an upstream merge
+## Local Windows smoke checks after an upstream merge
 
 At minimum, verify on the installed Windows build:
 
@@ -208,7 +208,7 @@ At minimum, verify on the installed Windows build:
 - `current/data` and `current/trash` are Scoop-persisted junctions.
 - `recall info` uses the persisted DB and does not recreate the legacy
   `%APPDATA%/recall/recall.db`.
-- With LOG `sync_window=all`, the Codex primary-session set is complete against
+- With `sync_window=all`, the Codex primary-session set is complete against
   the active user-visible native thread set from `state_5.sqlite` / `codex resume --all`.
 - A Codex session with a native rename matches Codex metadata.
 - A Claude Code session containing `ai-title` displays that title rather than

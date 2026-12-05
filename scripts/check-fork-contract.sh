@@ -46,7 +46,6 @@ forbid_text() {
 printf 'Checking nonlog/Recall fork contract...\n'
 
 require_file "FORK_FEATURES.md"
-require_file "HANDOFF.md"
 require_file "FORK_MAINTENANCE.md"
 require_file ".github/workflows/sync-upstream.yml"
 require_text ".github/workflows/sync-upstream.yml" "persist-credentials: false" "upstream sync does not persist GITHUB_TOKEN git credentials"

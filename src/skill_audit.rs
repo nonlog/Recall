@@ -386,7 +386,7 @@ mod tests {
     #[test]
     fn skill_id_from_windows_path_reads_skill_md() {
         assert_eq!(
-            skill_id_from_path(r#"C:\Users\www\.agents\skills\pre-ship\SKILL.md"#).as_deref(),
+            skill_id_from_path(r#"C:\Users\alice\.agents\skills\pre-ship\SKILL.md"#).as_deref(),
             Some("pre-ship")
         );
     }
@@ -573,7 +573,7 @@ mod tests {
             actor: "assistant".to_string(),
             name: Some("bash".to_string()),
             status: None,
-            target: Some(r#"type "C:\Users\www\.agents\skills\pre-ship\SKILL.md""#.to_string()),
+            target: Some(r#"type "C:\Users\alice\.agents\skills\pre-ship\SKILL.md""#.to_string()),
             message_seq: None,
             summary: None,
             source_path: None,
