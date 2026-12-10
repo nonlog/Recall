@@ -18,7 +18,7 @@ Jump between Claude Code, Codex, and whatever comes next; Recall pulls those sca
 brew install samzong/tap/recall
 ```
 
-The Scoop package installs Herdr Agent Icons Max for the current user; configure your terminal to use it (for example, as a fallback font).
+Configure your terminal font to `Cascadia Code, OminiSymbols` (or `CascadiaOmini`) so agent icons (`U+E1A0`–`U+E1CA`) render cleanly.
 
 ## Usage
 
@@ -46,7 +46,7 @@ recall info  # index stats and worker status
 
 `recall semantic` controls the optional embedding index. It is disabled by default to avoid model downloads and background CPU use. `recall semantic enable` starts indexing queued sessions. `recall semantic disable` leaves full-text search and synchronization available. Export accepts comma-separated sources, can emit a scope record, and can omit message bodies with `--messages none`.
 
-Recall defaults to [Herdr Agent Icons Max](https://github.com/hhdebb/herdr-radar) agent logos. Release archives include the patched icon-only font and its license in `fonts/`; the patch adds the Droid logo at U+E1BB. Configure your terminal to render the font, or set `RECALL_ICON_STYLE=nerd` (also `nerd-font`) for Nerd Font marks or `RECALL_ICON_STYLE=plain` for Unicode marks. Unpatched Herdr fonts may not contain the Droid glyph.
+Recall defaults to `OminiSymbols` / `CascadiaOmini` agent logos (`U+E1A0`–`U+E1CA`, including Droid at `U+E1BB`). Configure your terminal font to `Cascadia Code, OminiSymbols` (or `CascadiaOmini`), or set `RECALL_ICON_STYLE=nerd` (also `nerd-font`) for Nerd Font marks or `RECALL_ICON_STYLE=plain` for Unicode marks.
 
 ### Delete sessions
 

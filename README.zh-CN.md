@@ -35,7 +35,7 @@ recall info  # 索引统计与 worker 状态
 
 ### 终端中的 Agent 图标
 
-Recall 默认使用 [Herdr Agent Icons Max](https://github.com/hhdebb/herdr-radar) 图标。发布压缩包的 `fonts/` 目录包含字体及许可证；该字体已通过本地补丁添加 Droid 图标 `U+E1BB`。请配置终端使用此字体；也可设置 `RECALL_ICON_STYLE=nerd`（或 `nerd-font`）使用 Nerd Font 图标，或设置 `RECALL_ICON_STYLE=plain` 使用 Unicode 图标。旧版未打补丁的字体可能无法显示 Droid 图标。
+Recall 默认通过终端字体 `OminiSymbols`（例如 `Cascadia Code, OminiSymbols` 组合或单字体 `CascadiaOmini`）渲染 Agent 品牌图标（`U+E1A0`–`U+E1CA`，含 Droid 图标 `U+E1BB`）。也可设置 `RECALL_ICON_STYLE=nerd`（或 `nerd-font`）使用标准 Nerd Font 图标，或设置 `RECALL_ICON_STYLE=plain` 使用 Unicode 图标。
 
 ### 删除会话
 

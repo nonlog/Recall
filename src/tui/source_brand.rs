@@ -97,8 +97,8 @@ fn brand(
     SourceBrand { mark, color: Color::Rgb(r, g, b) }
 }
 
-// From hhdebb/herdr-radar lib/logos.js (HerdrAgentIconsMax-Regular.ttf),
-// extended by the user's locally installed Droid patch (U+E1BB).
+// Agent vendor logos in OminiSymbols / CascadiaOmini (U+E1A0..U+E1CA),
+// originally derived from hhdebb/herdr-radar plus local Recall extensions (Droid U+E1BB, etc.).
 // Only emit mapped vendor logos: a missing mark must use the plain Unicode
 // fallback, never a PUA glyph that represents a different agent.
 fn herdr_logo(source: &str) -> Option<&'static str> {
@@ -195,7 +195,7 @@ mod tests {
         for alias in ["plain", "unicode", "ascii", "off", "0"] {
             assert_eq!(IconStyle::from_setting(Some(alias)), IconStyle::Plain);
         }
-        for alias in ["herdr", "herdr-agent-icons"] {
+        for alias in ["omini", "ominisymbols", "herdr", "herdr-agent-icons"] {
             assert_eq!(IconStyle::from_setting(Some(alias)), IconStyle::Herdr);
         }
         assert_eq!(source_brand_with_style("opencode", IconStyle::Nerd).mark, "");
