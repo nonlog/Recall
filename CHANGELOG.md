@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.5.11] (2026-12-11)
+
+### nonlog fork
+
+* Bundle `OminiSymbols-Regular.ttf` (`U+E1A0`–`U+E1CA` agent marks, Nerd Fonts, Lobe Icons monochrome AI marks, and Simple Icons brands) in `fonts/` with full `OFL-1.1`, `MIT`, and `CC0` notices, replacing `HerdrAgentIconsMax-Regular.ttf`.
+* Auto-detect installed `OminiSymbols` / `CascadiaOmini` fonts on startup; when missing, auto-install the bundled `fonts/OminiSymbols-Regular.ttf` into the user font directory and degrade cleanly to `Plain` Unicode marks for the initial session so missing fonts never render broken PUA glyphs or Windows 11 `Segoe Fluent Icons` collisions.
+
 ## [0.6.5.10] (2026-11-20)
 
 ### nonlog fork
