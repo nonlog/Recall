@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.5.12] (2026-12-11)
+
+### nonlog fork
+
+* Update `Cargo.lock` dependencies (`cookie` 0.18.3, `serde_json` 1.0.157, `url` 2.5.9, `form_urlencoded` 1.2.3) to resolve `RUSTSEC-2026-0592`, `RUSTSEC-2026-0594`, `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, and `RUSTSEC-2026-0659` in the release audit gate.
+
 ## [0.6.5.11] (2026-12-11)
 
 ### nonlog fork
