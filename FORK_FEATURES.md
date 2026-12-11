@@ -155,11 +155,15 @@ when title parsing changes so unchanged files backfill correctly.
 
 - Keep per-source colors/icons with terminal-safe fallbacks.
 - `RECALL_ICON_STYLE` remains the user fallback control.
-- Herdr Agent Icons Max is the default, using the U+E1A0–U+E1BB logo mapping
-  where a source has an exact supported vendor. Unmapped agents keep their
-  Unicode fallback. `nerd`/`nerd-font` and plain/unicode remain explicit
-  alternatives. Release archives bundle the icon font and its MIT license;
-  Recall itself does not install fonts.
+- `OminiSymbols` (`U+E1A0`–`U+E1CA` agent logo mapping) is the default when an
+  agent icon font (`OminiSymbols` or `CascadiaOmini`) is installed on the host;
+  if missing, Recall auto-installs the bundled `fonts/OminiSymbols-Regular.ttf`
+  into the user's personal font directory and degrades gracefully to `Plain`
+  Unicode marks until the terminal restarts, preventing broken PUA glyphs or
+  Windows 11 `Segoe Fluent Icons` collisions. Unmapped agents keep their
+  Unicode fallback. `omini`/`herdr`, `nerd`/`nerd-font`, and `plain`/`unicode`
+  remain explicit `RECALL_ICON_STYLE` overrides. Release archives bundle
+  `OminiSymbols-Regular.ttf` and its `OFL-1.1 + MIT + CC0` licenses in `fonts/`.
 - The bundled locally patched font maps Droid to U+E1BB, with text fallback
   `❋`; Nerd Font mode retains the robot mark.
 - User-selected release builds are Windows x86_64 and Linux x86_64 only;

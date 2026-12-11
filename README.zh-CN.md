@@ -35,7 +35,7 @@ recall info  # 索引统计与 worker 状态
 
 ### 终端中的 Agent 图标
 
-Recall 默认通过终端字体 `OminiSymbols`（例如 `Cascadia Code, OminiSymbols` 组合或单字体 `CascadiaOmini`）渲染 Agent 品牌图标（`U+E1A0`–`U+E1CA`，含 Droid 图标 `U+E1BB`）。也可设置 `RECALL_ICON_STYLE=nerd`（或 `nerd-font`）使用标准 Nerd Font 图标，或设置 `RECALL_ICON_STYLE=plain` 使用 Unicode 图标。
+Recall 发行包自带 `fonts/OminiSymbols-Regular.ttf`，默认在检测到已安装 `OminiSymbols` 或 `CascadiaOmini` 时渲染 Agent 品牌图标（`U+E1A0`–`U+E1CA`，含 Droid 图标 `U+E1BB`）；若本机尚未安装该字体，首次启动会自动将随附的 `OminiSymbols-Regular.ttf` 安装到用户字体目录，并在当前会话自动优雅降级为纯 Unicode 图标（避免 Windows 11 系统图标截胡或方框乱码）。请在终端字体中配置 `Cascadia Code, OminiSymbols`（或单字体 `CascadiaOmini`）；也可显式设置 `RECALL_ICON_STYLE=omini`（例如远程 SSH 场景）、`RECALL_ICON_STYLE=nerd` 或 `RECALL_ICON_STYLE=plain`。
 
 ### 删除会话
 

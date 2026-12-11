@@ -18,7 +18,7 @@ Jump between Claude Code, Codex, and whatever comes next; Recall pulls those sca
 brew install samzong/tap/recall
 ```
 
-Configure your terminal font to `Cascadia Code, OminiSymbols` (or `CascadiaOmini`) so agent icons (`U+E1A0`–`U+E1CA`) render cleanly.
+The Scoop package (and `recall` first-run bundler) installs `OminiSymbols-Regular.ttf` automatically if not already present; configure your terminal font to `Cascadia Code, OminiSymbols` (or `CascadiaOmini`) so agent icons (`U+E1A0`–`U+E1CA`) render cleanly. If the font is not installed yet, Recall automatically degrades to clean Unicode marks instead of broken boxes.
 
 ## Usage
 
@@ -46,7 +46,7 @@ recall info  # index stats and worker status
 
 `recall semantic` controls the optional embedding index. It is disabled by default to avoid model downloads and background CPU use. `recall semantic enable` starts indexing queued sessions. `recall semantic disable` leaves full-text search and synchronization available. Export accepts comma-separated sources, can emit a scope record, and can omit message bodies with `--messages none`.
 
-Recall defaults to `OminiSymbols` / `CascadiaOmini` agent logos (`U+E1A0`–`U+E1CA`, including Droid at `U+E1BB`). Configure your terminal font to `Cascadia Code, OminiSymbols` (or `CascadiaOmini`), or set `RECALL_ICON_STYLE=nerd` (also `nerd-font`) for Nerd Font marks or `RECALL_ICON_STYLE=plain` for Unicode marks.
+Recall defaults to `OminiSymbols` / `CascadiaOmini` agent logos (`U+E1A0`–`U+E1CA`, including Droid at `U+E1BB`) when installed, bundled in `fonts/OminiSymbols-Regular.ttf` inside release archives. When no agent icon font is detected locally, Recall automatically installs the bundled font to your user font directory and falls back to clean Unicode marks for the initial session. Set `RECALL_ICON_STYLE=omini` to force brand glyphs (e.g. over SSH), `RECALL_ICON_STYLE=nerd` for Nerd Font marks, or `RECALL_ICON_STYLE=plain` for Unicode marks.
 
 ### Delete sessions
 
