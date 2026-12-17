@@ -1,0 +1,67 @@
+name: Test Icon PR (Check + Windows Release Size)
+
+on:
+  push:
+    branches:
+      - ci-test/tui-agent-icons
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: -Dwarnings
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
+      - run: cargo install cargo-audit --locked --version 0.22.2
+      - name: Enable systemd user manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          for _ in $(seq 1 50); do
+            [ -S "/run/user/$(id -u)/bus" ] && break
+            sleep 0.1
+          done
+          XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user --version
+      - run: make check
+
+  windows-release-and-size:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-icon-pr-release
+      - name: Build PR release binary (Windows x86_64)
+        shell: pwsh
+        run: |
+          cargo build --release --locked
+          New-Item -ItemType Directory -Force -Path dist-pr | Out-Null
+          Copy-Item target/release/recall.exe dist-pr/recall.exe
+          Compress-Archive -Path dist-pr/recall.exe -DestinationPath dist-pr/recall-windows-x86_64.zip -Force
+          $baseExe = 15283200
+          $baseZip = 7295089
+          $prExe   = (Get-Item dist-pr/recall.exe).Length
+          $prZip   = (Get-Item dist-pr/recall-windows-x86_64.zip).Length
+          Write-Output "=== Release Size Comparison (windows-latest, x86_64-pc-windows-msvc) ==="
+          Write-Output "Base (f1bf277) recall.exe : $baseExe bytes"
+          Write-Output "PR   (HEAD)    recall.exe : $prExe bytes (delta: $($prExe - $baseExe) bytes)"
+          Write-Output "Base (f1bf277) archive zip: $baseZip bytes"
+          Write-Output "PR   (HEAD)    archive zip: $prZip bytes (delta: $($prZip - $baseZip) bytes)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recall-pr-windows-x86_64
+          path: dist-pr/recall-windows-x86_64.zip
+          retention-days: 7
