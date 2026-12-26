@@ -73,7 +73,7 @@ impl App {
                 let scroll = self.result_scroll_offset;
                 self.apply_sort(&mut results);
                 self.results = results;
-                self.refresh_subagent_counts(store);
+                self.subagent_counts = response.subagent_counts;
                 let restored = previous
                     .as_deref()
                     .and_then(|id| self.results.iter().position(|result| result.session.id == id));
@@ -181,6 +181,7 @@ mod race_tests {
                 id: request_id,
                 query: String::new(),
                 result: Err("stale response".into()),
+                subagent_counts: Default::default(),
                 preserve_selection: false,
             },
         );
@@ -216,33 +217,41 @@ mod race_tests {
         parent.updated_at = Some(2000);
         store.persist_session_with_usage(&parent, &[], &[], None).unwrap();
 
-        for (id, sid, ts) in [("c1", "src-c1", 2100), ("c2", "src-c2", 2200)] {
-            let mut child = crate::types::test_support::session(id);
-            child.source = "codex".to_string();
-            child.source_id = sid.to_string();
-            child.title = format!("Subagent {id}");
-            child.started_at = ts;
-            child.updated_at = Some(ts);
-            store
-                .persist_session_with_usage_and_events_with_topology(
-                    &child,
-                    &[],
-                    &[],
-                    None,
-                    &[],
-                    None,
-                    &SessionTopologyWrite {
-                        thread_role: Some(ThreadRole::Subagent),
-                        parents: &[ParentLink::new(
+        let mut child = crate::types::test_support::session("c1");
+        child.source = "codex".to_string();
+        child.source_id = "src-c1".to_string();
+        child.title = "Subagent c1".to_string();
+        child.started_at = 2100;
+        child.updated_at = Some(2100);
+        store
+            .persist_session_with_usage_and_events_with_topology(
+                &child,
+                &[],
+                &[],
+                None,
+                &[],
+                None,
+                &SessionTopologyWrite {
+                    thread_role: Some(ThreadRole::Subagent),
+                    parents: &[
+                        ParentLink::new(
                             ParentRelation::Spawn,
                             "codex".to_string(),
                             "src-p1".to_string(),
-                        )],
-                        parser_version: Some(1),
-                    },
-                )
-                .unwrap();
-        }
+                        ),
+                        ParentLink::new(
+                            ParentRelation::Fork,
+                            "codex".to_string(),
+                            "src-p1".to_string(),
+                        ),
+                    ],
+                    parser_version: Some(1),
+                },
+            )
+            .unwrap();
+
+        assert_eq!(store.child_subagents(&parent.id).unwrap().len(), 1);
+        assert_eq!(store.child_subagent_counts(&[&parent]).unwrap().get("p1"), Some(&1));
 
         let mut app =
             App::new(&store, vec![("codex".to_string(), "CDX".to_string())], AppConfig::default());
@@ -250,12 +259,13 @@ mod race_tests {
         app.load_recent(&store);
 
         assert_eq!(app.results.len(), 2);
-        assert_eq!(app.subagent_counts.get("p1"), Some(&2));
+        assert_eq!(app.subagent_counts.get("p1"), Some(&1));
         let screen = crate::tui::ui::tests::render_to_text(&app, 110, 24);
         let parent_line =
             screen.lines().find(|line| line.contains("Parent Session")).expect("parent row");
         let title_pos = parent_line.find("Parent Session").unwrap();
-        let badge_pos = parent_line.find("↳2").expect("subagent badge");
+        let badge_pos = parent_line.find("↳1").expect("subagent badge");
         assert!(badge_pos > title_pos, "badge must appear after title:\n{parent_line}");
+        assert!(!parent_line.contains("↳2"), "dual spawn+fork links must report 1:\n{parent_line}");
     }
 }

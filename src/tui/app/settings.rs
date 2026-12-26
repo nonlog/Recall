@@ -40,6 +40,7 @@ impl App {
                     .into_iter()
                     .map(|session| SearchResult { session, snippet: None })
                     .collect();
+                self.refresh_subagent_counts(store);
                 self.selected_index = 0;
                 self.result_scroll_offset = 0;
                 self.panel_focus = PanelFocus::SessionList;

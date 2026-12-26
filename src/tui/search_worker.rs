@@ -18,6 +18,7 @@ pub(crate) struct SearchResponse {
     pub(crate) id: u64,
     pub(crate) query: String,
     pub(crate) result: Result<Vec<SearchResult>, String>,
+    pub(crate) subagent_counts: std::collections::HashMap<String, usize>,
     pub(crate) preserve_selection: bool,
 }
 
@@ -83,11 +84,22 @@ fn run_worker(
         }
 
         let local = run_request(&store, &engine, &request);
+        let subagent_counts = match &local {
+            Ok(results) => {
+                let refs: Vec<&crate::types::Session> =
+                    results.iter().map(|result| &result.session).collect();
+                store.child_subagent_counts(&refs).unwrap_or_default()
+            }
+            Err(_) => std::collections::HashMap::new(),
+        };
         let local_view = local.as_ref().ok().cloned();
-        send_result(response_tx, &request, local, false);
+        let team_installed = local_view.is_some() && crate::team_federation::is_installed();
+        let team_counts =
+            if team_installed { subagent_counts.clone() } else { std::collections::HashMap::new() };
+        send_result(response_tx, &request, local, subagent_counts, false);
 
         let Some(local_results) = local_view else { continue };
-        if !crate::team_federation::is_installed() {
+        if !team_installed {
             continue;
         }
         let repo_hint =
@@ -123,7 +135,7 @@ fn run_worker(
             .collect();
         let mut merged = crate::team_federation::interleave(local_results, team_results);
         merged.truncate(SEARCH_LIMIT);
-        send_result(response_tx, &request, Ok(merged), true);
+        send_result(response_tx, &request, Ok(merged), team_counts, true);
     }
 }
 
@@ -153,12 +165,14 @@ fn send_result(
     response_tx: &Sender<SearchResponse>,
     request: &SearchRequest,
     result: anyhow::Result<Vec<SearchResult>>,
+    subagent_counts: std::collections::HashMap<String, usize>,
     preserve_selection: bool,
 ) {
     drop(response_tx.send(SearchResponse {
         id: request.id,
         query: request.query.clone(),
         result: result.map_err(|err| format!("Search error: {err}")),
+        subagent_counts,
         preserve_selection,
     }));
 }
@@ -168,6 +182,7 @@ fn send_error(response_tx: &Sender<SearchResponse>, request: SearchRequest, erro
         id: request.id,
         query: request.query,
         result: Err(error),
+        subagent_counts: std::collections::HashMap::new(),
         preserve_selection: false,
     }));
 }
