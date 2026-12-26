@@ -157,19 +157,29 @@ pub(crate) fn cmd_session(command: SessionCommands) -> Result<()> {
                 format,
             )
         }
-        SessionCommands::Delete { args } => {
-            cmd_session_managed_extension("delete", "delete", &args)
-        }
-        SessionCommands::Trash { args } => cmd_session_managed_extension("delete", "trash", &args),
+        SessionCommands::Delete { args } => cmd_session_capability(
+            crate::extension::Capability::SessionTrash,
+            "delete",
+            "delete",
+            &args,
+        ),
+        SessionCommands::Trash { args } => cmd_session_capability(
+            crate::extension::Capability::SessionTrash,
+            "delete",
+            "trash",
+            &args,
+        ),
     }
 }
 
-fn cmd_session_managed_extension(
-    ext_name: &str,
+fn cmd_session_capability(
+    capability: crate::extension::Capability,
+    default_ext: &str,
     subcommand: &str,
     args: &[OsString],
 ) -> Result<()> {
-    if let Some(status) = crate::extension::run_managed_subcommand(ext_name, subcommand, args)? {
+    if let Some(status) = crate::extension::run_capability_subcommand(capability, subcommand, args)?
+    {
         if !status.success() {
             std::process::exit(status.code().unwrap_or(1));
         }
@@ -177,12 +187,12 @@ fn cmd_session_managed_extension(
     }
     if is_uninstalled_help_request(args) {
         println!(
-            "Usage: recall session {subcommand} [ARGS]...\n\nRequires the official {ext_name} extension. Install it with:\n  recall ext install {ext_name}"
+            "Usage: recall session {subcommand} [ARGS]...\n\nRequires the official {default_ext} extension. Install it with:\n  recall ext install {default_ext}"
         );
         return Ok(());
     }
     anyhow::bail!(
-        "session {subcommand} requires the official {ext_name} extension; install it with: recall ext install {ext_name}"
+        "session {subcommand} requires the official {default_ext} extension; install it with: recall ext install {default_ext}"
     );
 }
 

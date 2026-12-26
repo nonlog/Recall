@@ -38,14 +38,16 @@ This also works for local archives. Use a different name for new packages.
 | Entry point | What Core runs | Who controls the call |
 | --- | --- | --- |
 | `recall probe --help` | `recall-probe --help` | The caller supplies the arguments after the extension name. |
-| `recall session delete` or `recall session trash` | `recall-delete delete` or `recall-delete trash`, then the remaining arguments | Core maps each built-in command to a subcommand of the installed `delete` extension. |
+| `recall session delete` or `recall session trash` | `<provider> delete` or `<provider> trash`, then the remaining arguments | Core routes both commands to the installed package that declares capability `session_trash` version 1, or a legacy `delete` package with no declared capabilities. |
 | `recall remote connect` and remote sync | A storage provider such as `recall-r2` or `recall-opendal` | Core configures the provider and requests object operations. |
 | A session query with Team installed | `recall-team --recall-team-query` | Core can request Team results alongside local results. |
 
 For external commands, Core sets `RECALL_BIN` to its own executable unless the
-caller already set it. For both `session` commands that forward to `recall-delete`,
-Core always sets `RECALL_BIN` to its own executable. Both paths pass through
-the child exit code and return 1 if the child fails without an exit code.
+caller already set it. For both `session` commands that forward to a
+`session_trash` provider, Core always sets `RECALL_BIN` to its own executable.
+If more than one installed package provides `session_trash`, Core stops with an
+error until only one provider remains. Both paths pass through the child exit
+code and return 1 if the child fails without an exit code.
 
 If `delete` is missing, `recall session trash --help` and
 `recall session delete --help` show installation instructions and exit with 0.
@@ -138,6 +140,7 @@ This example shows the required fields for Probe 0.1.2.
 | `min_recall` | Set the earliest Recall version that supports every command, option and field the package requires. Test that version. |
 | `service_version` | For one [foreground service](#extension-services), declare version 1. Omit this field for ordinary commands. |
 | `transport_version` | For a remote storage provider, declare transport version 1. Omit this field for ordinary commands. |
+| `capabilities` | Optional JSON object that maps snake_case capability names (such as `"session_trash": 1`) to positive integer versions. Core stores these values in `installed.json` during installation. |
 
 Protocol 2 alone does not guarantee that an option exists.
 For example, a package that requires `--since-cursor` and `events-hot` needs

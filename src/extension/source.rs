@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
@@ -44,6 +45,18 @@ pub(super) fn recorded(root: &Path, name: &str, version: &str) -> Option<Source>
         && is_executable_file(&binary)
         && package.binary_sha256 == digest(&binary).ok()?)
     .then_some(package.source)
+}
+
+pub(super) fn cached_capabilities(
+    root: &Path,
+    name: &str,
+    version: &str,
+) -> Option<BTreeMap<String, u32>> {
+    let binary = package_binary_path(root, name, version);
+    let record = fs::read(binary.with_file_name("manifest.json")).ok()?;
+    let package: Package = serde_json::from_slice(&record).ok()?;
+    (package.manifest.name == name && package.manifest.version == version)
+        .then_some(package.manifest.capabilities)
 }
 
 pub(super) fn lock(root: &Path) -> Result<File> {
@@ -133,7 +146,11 @@ pub(super) fn commit_install(
     };
     state.extensions.insert(
         name.clone(),
-        InstalledExtension { version: version.clone(), description: description.to_string() },
+        InstalledExtension {
+            version: version.clone(),
+            description: description.to_string(),
+            capabilities: package.manifest.capabilities.clone(),
+        },
     );
     save_installed_state(root, &state)?;
     if let Some(file) = pending {

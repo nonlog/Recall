@@ -1,7 +1,6 @@
 use super::{
     Catalog, CatalogExtension, CatalogTarget, CatalogVersion, ExtensionManifest,
-    InstalledExtension, InstalledState, load_installed_state, save_installed_state, select_latest,
-    unpack_archive, validate_manifest,
+    load_installed_state, select_latest, unpack_archive, validate_manifest,
 };
 #[cfg(unix)]
 use super::{managed_binary_path, run_external_with_root};
@@ -122,6 +121,7 @@ fn catalog_version(target: &str, min_recall: &str, protocol: u32, slug: &str) ->
         protocol,
         min_recall: min_recall.to_string(),
         transport_version: None,
+        capabilities: BTreeMap::new(),
         targets,
     }
 }
@@ -162,6 +162,7 @@ fn extension_minimum_distinguishes_candidate_from_final_core() {
         protocol: 1,
         min_recall: final_core.into(),
         transport_version: None,
+        capabilities: BTreeMap::new(),
     };
     assert_eq!(super::validate_compatibility(&manifest).is_err(), current.contains('-'));
     manifest.min_recall = current.into();
@@ -321,32 +322,17 @@ fn catalog_description_is_not_part_of_manifest_validation() {
     )
     .unwrap();
 
-    validate_manifest("probe", "0.1.0", 1, "0.2.10", None, &manifest).unwrap();
-    assert!(validate_manifest("probe", "0.1.0", 1, "0.2.10", Some(1), &manifest).is_err());
-    let manifest = ExtensionManifest { transport_version: Some(1), ..manifest };
-    validate_manifest("probe", "0.1.0", 1, "0.2.10", None, &manifest).unwrap();
-    validate_manifest("probe", "0.1.0", 1, "0.2.10", Some(1), &manifest).unwrap();
-    assert!(validate_manifest("probe", "0.1.0", 1, "0.2.10", Some(2), &manifest).is_err());
-}
-
-#[test]
-fn installed_state_round_trips() {
-    let root = temp_dir("state");
-    let mut state = InstalledState { schema: 1, extensions: BTreeMap::new() };
-    state.extensions.insert(
-        "probe".to_string(),
-        InstalledExtension {
-            version: "0.1.0".to_string(),
-            description: "Probe extension".to_string(),
-        },
+    let empty_caps = BTreeMap::new();
+    validate_manifest("probe", "0.1.0", 1, "0.2.10", None, &empty_caps, &manifest).unwrap();
+    assert!(
+        validate_manifest("probe", "0.1.0", 1, "0.2.10", Some(1), &empty_caps, &manifest).is_err()
     );
-
-    save_installed_state(&root, &state).unwrap();
-    let loaded = load_installed_state(&root).unwrap();
-
-    assert_eq!(loaded.extensions["probe"].version, "0.1.0");
-    assert_eq!(loaded.extensions["probe"].description, "Probe extension");
-    fs::remove_dir_all(root).unwrap();
+    let manifest = ExtensionManifest { transport_version: Some(1), ..manifest };
+    validate_manifest("probe", "0.1.0", 1, "0.2.10", None, &empty_caps, &manifest).unwrap();
+    validate_manifest("probe", "0.1.0", 1, "0.2.10", Some(1), &empty_caps, &manifest).unwrap();
+    assert!(
+        validate_manifest("probe", "0.1.0", 1, "0.2.10", Some(2), &empty_caps, &manifest).is_err()
+    );
 }
 
 #[cfg(unix)]
@@ -408,6 +394,7 @@ fn install_probe(root: &Path, version: &str) -> anyhow::Result<()> {
             protocol: 1,
             min_recall: "0.2.10".into(),
             transport_version: Some(1),
+            capabilities: BTreeMap::new(),
             target: CatalogTarget {
                 url: format!("http://{address}/probe-{version}.tar.gz"),
                 sha256,
@@ -499,6 +486,7 @@ fn committed_package_runs_after_mirror_failure_and_install_repairs_it() {
         protocol: 1,
         min_recall: "0.2.10".into(),
         transport_version: Some(1),
+        capabilities: BTreeMap::new(),
         target: CatalogTarget {
             url: "http://127.0.0.1:0/unavailable.tar.gz".into(),
             sha256: String::new(),
@@ -521,5 +509,6 @@ fn committed_package_runs_after_mirror_failure_and_install_repairs_it() {
     assert!(super::remote_binary_with_root("probe", root.path()).is_err());
 }
 
+mod capabilities;
 #[cfg(unix)]
 mod origins;

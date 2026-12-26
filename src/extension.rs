@@ -25,7 +25,8 @@ pub(crate) use archive::install_from_archive_with_root;
 pub(crate) use archive::run_install_from_archive;
 use archive::{find_unpacked_binary, unpack_archive, verify_sha256};
 use catalog::{fetch_catalog, select_latest, select_latest_from_extension};
-pub(crate) use managed::run_managed_subcommand;
+pub(crate) use managed::{Capability, run_capability_subcommand};
+use managed::{capabilities_supported, validate_capabilities};
 
 pub(crate) fn remote_binary(provider: &str) -> Result<PathBuf> {
     remote_binary_with_root(provider, &extension_root()?)
@@ -87,6 +88,8 @@ struct ExtensionManifest {
     service_version: Option<u32>,
     #[serde(default, skip_serializing)]
     service_conflict: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    capabilities: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +111,8 @@ struct CatalogVersion {
     min_recall: String,
     #[serde(default)]
     transport_version: Option<u32>,
+    #[serde(default)]
+    capabilities: BTreeMap<String, u32>,
     targets: BTreeMap<String, CatalogTarget>,
 }
 
@@ -124,6 +129,7 @@ struct SelectedExtension {
     protocol: u32,
     min_recall: String,
     transport_version: Option<u32>,
+    capabilities: BTreeMap<String, u32>,
     target: CatalogTarget,
 }
 
@@ -138,6 +144,8 @@ struct InstalledExtension {
     version: String,
     #[serde(default)]
     description: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    capabilities: BTreeMap<String, u32>,
 }
 
 pub(crate) fn run_list(available: bool) -> Result<()> {
@@ -316,6 +324,7 @@ fn install_selected(root: &Path, name: &str, selected: &SelectedExtension) -> Re
         selected.protocol,
         &selected.min_recall,
         selected.transport_version,
+        &selected.capabilities,
         &manifest,
     )?;
 
@@ -342,6 +351,7 @@ fn validate_manifest(
     protocol: u32,
     min_recall: &str,
     transport_version: Option<u32>,
+    expected_capabilities: &BTreeMap<String, u32>,
     manifest: &ExtensionManifest,
 ) -> Result<()> {
     if manifest.name != name {
@@ -368,6 +378,9 @@ fn validate_manifest(
         && manifest.transport_version != Some(version)
     {
         bail!("manifest transport_version does not match catalog transport_version {version}");
+    }
+    if manifest.capabilities != *expected_capabilities {
+        bail!("manifest capabilities do not match catalog capabilities");
     }
     validate_compatibility(manifest)
 }
@@ -398,6 +411,7 @@ fn validate_compatibility(manifest: &ExtensionManifest) -> Result<()> {
     {
         bail!("unsupported remote transport version {version}");
     }
+    validate_capabilities(&manifest.capabilities)?;
     Ok(())
 }
 

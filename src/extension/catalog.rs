@@ -34,6 +34,7 @@ pub(super) fn select_latest_from_extension(
     for (version, info) in &extension.versions {
         if info.protocol > crate::PROTOCOL_VERSION
             || info.transport_version.is_some_and(|version| version != transport::VERSION)
+            || !super::capabilities_supported(&info.capabilities)
         {
             continue;
         }
@@ -53,6 +54,7 @@ pub(super) fn select_latest_from_extension(
             protocol: info.protocol,
             min_recall: info.min_recall.clone(),
             transport_version: info.transport_version,
+            capabilities: info.capabilities.clone(),
             target: target.clone(),
         };
         if selected.as_ref().is_none_or(|(selected_key, _)| key > *selected_key) {
