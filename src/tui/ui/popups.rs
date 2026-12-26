@@ -389,9 +389,12 @@ mod bounds_tests {
                 source_label: "CDX".into(),
                 title: "Session".into(),
                 native_ignored: true,
+                native_bound: true,
                 sync_id: None,
             }],
             origin: ForgetOrigin::Search,
+            has_trash_capability: false,
+            trash_rx: None,
         });
         let renderers: [fn(&mut Frame, &App, &mut Vec<IconSlot>); 6] = [
             render_export_input,

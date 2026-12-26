@@ -25,7 +25,9 @@ pub(crate) use archive::install_from_archive_with_root;
 pub(crate) use archive::run_install_from_archive;
 use archive::{find_unpacked_binary, unpack_archive, verify_sha256};
 use catalog::{fetch_catalog, select_latest, select_latest_from_extension};
-pub(crate) use managed::{Capability, run_capability_subcommand};
+pub(crate) use managed::{
+    Capability, has_capability, run_capability_subcommand, run_session_trash,
+};
 use managed::{capabilities_supported, validate_capabilities};
 
 pub(crate) fn remote_binary(provider: &str) -> Result<PathBuf> {

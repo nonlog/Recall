@@ -10,6 +10,10 @@ impl App {
             return;
         }
 
+        if self.is_trash_busy() {
+            return;
+        }
+
         match self.mode {
             AppMode::Search => self.handle_search_key(key, store),
             AppMode::SelectedSessions => self.handle_selected_sessions_key(key, store),

@@ -104,7 +104,7 @@ impl App {
         self.active_search_id = self.next_search_request_id();
     }
 
-    fn search_filters(&self) -> SearchFilters {
+    pub(super) fn search_filters(&self) -> SearchFilters {
         SearchFilters {
             sources: self.source_filter_ids(),
             time_range: self.filters.active.time,

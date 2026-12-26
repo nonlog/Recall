@@ -133,6 +133,7 @@ pub(crate) fn run_with_status(
         app.poll_share_publish();
         app.poll_export();
         app.poll_retraction();
+        app.poll_trash(&store);
         app.poll_preview();
         app.poll_viewing(&store);
         app.viewing.poll_usage();
@@ -162,8 +163,9 @@ pub(crate) fn run_with_status(
 
         let size = terminal.size()?;
         app.set_terminal_size(size.width, size.height);
-        let waiting_for_content =
-            app.viewing.loading || (!app.search_pending && app.search_feedback.is_some());
+        let waiting_for_content = app.viewing.loading
+            || app.is_trash_busy()
+            || (!app.search_pending && app.search_feedback.is_some());
         let tick_ms = if waiting_for_content && !was_waiting_for_content { 12 } else { 50 };
         was_waiting_for_content = waiting_for_content;
         let event = poll_event(Duration::from_millis(tick_ms))?;

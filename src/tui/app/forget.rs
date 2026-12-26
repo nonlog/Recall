@@ -1,11 +1,18 @@
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::mpsc;
 
 use super::*;
+use crate::db::search::SearchEngine;
 use crate::db::session_store::ForgetTarget;
+use crate::extension::Capability;
 use crate::types::Session;
 
 impl App {
+    pub(crate) fn is_trash_busy(&self) -> bool {
+        self.pending_forget.as_ref().is_some_and(PendingForget::is_busy)
+    }
+
     pub(super) fn start_search_forget(&mut self, store: &Store) {
         if self.panel_focus == PanelFocus::SessionList && !self.selection.is_empty() {
             let sessions = self.selection.sessions().to_vec();
@@ -50,6 +57,8 @@ impl App {
                 let preview = store.preview_forget_session(&session.id).ok().flatten();
                 let native_ignored = preview.as_ref().is_none_or(|info| info.native_ignored);
                 let sync_id = preview.and_then(|info| info.sync_id);
+                let native_bound =
+                    !session.is_import && store.has_native_binding(&session.id).unwrap_or(false);
                 PendingForgetItem {
                     source_label: self.source_label_for(&session.source).to_string(),
                     session_id: session.id,
@@ -57,6 +66,7 @@ impl App {
                     source_id: session.source_id,
                     title,
                     native_ignored,
+                    native_bound,
                     sync_id,
                 }
             })
@@ -65,14 +75,28 @@ impl App {
             self.status_message = Some("Team remote sessions cannot be forgotten locally".into());
             return;
         }
-        self.pending_forget = Some(PendingForget { items, origin });
+        let has_trash_capability = is_default_db_store(store)
+            && crate::extension::has_capability(Capability::SessionTrash).unwrap_or(false);
+        self.pending_forget =
+            Some(PendingForget { items, origin, has_trash_capability, trash_rx: None });
         self.mode = AppMode::ConfirmForget;
     }
 
     pub(super) fn handle_confirm_forget_key(&mut self, key: KeyEvent, store: &Store) {
+        if self.is_trash_busy() {
+            return;
+        }
         match key.code {
             KeyCode::Char('y' | 'Y') => {
                 self.confirm_forget(store);
+            }
+            KeyCode::Char('t' | 'T')
+                if self
+                    .pending_forget
+                    .as_ref()
+                    .is_some_and(|pending| pending.has_trash_capability) =>
+            {
+                self.start_session_trash();
             }
             KeyCode::Char('n' | 'N') | KeyCode::Esc => {
                 let origin = self.pending_forget.take().map_or(ForgetOrigin::Search, |p| p.origin);
@@ -203,6 +227,155 @@ impl App {
 
         self.status_message =
             Some(format_forget_status(&outcomes, missing_count, pending.items.len()));
+    }
+
+    fn start_session_trash(&mut self) {
+        let Some(pending) = self.pending_forget.as_ref() else {
+            self.mode = AppMode::Search;
+            return;
+        };
+        if pending.is_busy() {
+            return;
+        }
+        if self.sync_in_flight || self.sync_requested {
+            let origin = self.pending_forget.take().map_or(ForgetOrigin::Search, |p| p.origin);
+            self.restore_mode_from_forget_origin(origin);
+            self.status_message =
+                Some("Sync in progress; try again after sync finishes".to_string());
+            return;
+        }
+        if pending.items.iter().any(|item| !item.native_bound) {
+            let origin = self.pending_forget.take().map_or(ForgetOrigin::Search, |p| p.origin);
+            self.restore_mode_from_forget_origin(origin);
+            self.status_message = Some(
+                "Cannot trash sessions without local native files; use [Y] for index-only forget"
+                    .to_string(),
+            );
+            return;
+        }
+
+        let target_ids: Vec<String> =
+            pending.items.iter().map(|item| item.session_id.clone()).collect();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = crate::extension::run_session_trash(&target_ids);
+            drop(tx.send(result));
+        });
+        if let Some(pending) = self.pending_forget.as_mut() {
+            pending.trash_rx = Some(rx);
+        }
+    }
+
+    pub(crate) fn poll_trash(&mut self, store: &Store) {
+        let result = {
+            let Some(pending) = self.pending_forget.as_ref() else {
+                return;
+            };
+            let Some(rx) = pending.trash_rx.as_ref() else {
+                return;
+            };
+            match rx.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Err(anyhow::anyhow!("session_trash worker stopped unexpectedly"))
+                }
+            }
+        };
+        let Some(pending) = self.pending_forget.take() else {
+            return;
+        };
+        let count = pending.items.len();
+        self.reload_after_session_trash(store, pending.origin);
+        self.status_message = Some(match result {
+            Ok(()) => format_trash_status(count),
+            Err(error) => format!("Trash failed: {error}"),
+        });
+    }
+
+    fn reload_after_session_trash(&mut self, store: &Store, origin: ForgetOrigin) {
+        let prev_idx = self.selected_index;
+        let prev_scroll = self.result_scroll_offset;
+
+        self.project_directories = store.list_project_directories().unwrap_or_default();
+        self.update_scope_metrics(store);
+        self.viewing.invalidate_preview();
+        self.last_opened_preview = None;
+
+        if self.query.trim().is_empty() {
+            let source_ids = self.source_filter_ids();
+            let recent = store
+                .list_recent_sessions_for_search_scope(
+                    source_ids.as_deref(),
+                    self.filters.active.time,
+                    &self.filters.active.scope,
+                    None,
+                    200,
+                )
+                .unwrap_or_default();
+            self.results =
+                recent.into_iter().map(|session| SearchResult { session, snippet: None }).collect();
+            self.search_pending = false;
+            self.search_feedback = None;
+            self.invalidate_active_search();
+        } else {
+            let mut results = SearchEngine::new(&store.conn)
+                .search(self.query.trim(), &self.search_filters(), 200)
+                .unwrap_or_default();
+            self.apply_sort(&mut results);
+            self.results = results;
+            self.search_pending = false;
+            self.search_feedback = None;
+            self.invalidate_active_search();
+            if crate::team_federation::is_installed() {
+                self.queue_search_now();
+            }
+        }
+
+        drop(self.revalidate_selection(store));
+
+        if self.results.is_empty() {
+            self.selected_index = 0;
+            self.result_scroll_offset = 0;
+            self.panel_focus = PanelFocus::SessionList;
+        } else {
+            self.selected_index = prev_idx.min(self.results.len() - 1);
+            self.result_scroll_offset = prev_scroll.min(self.results.len() - 1);
+        }
+        self.load_preview(store);
+
+        match origin {
+            ForgetOrigin::Viewing => {
+                self.mode = AppMode::Viewing;
+                self.viewing.stack.retain(|frame| {
+                    matches!(store.get_session_by_id(&frame.session.id), Ok(Some(_)))
+                });
+                let current_gone = self.viewing.session.as_ref().is_none_or(|session| {
+                    !matches!(store.get_session_by_id(&session.id), Ok(Some(_)))
+                });
+                if current_gone {
+                    self.back_out_of_viewing(store);
+                }
+            }
+            ForgetOrigin::SelectedSessions => {
+                self.mode = if self.selection.is_empty() {
+                    AppMode::Search
+                } else {
+                    AppMode::SelectedSessions
+                };
+            }
+            ForgetOrigin::Search => {
+                self.mode = AppMode::Search;
+            }
+        }
+    }
+}
+
+fn format_trash_status(count: usize) -> String {
+    if count == 1 {
+        "Moved 1 session to trash".to_string()
+    } else {
+        format!("Moved {count} sessions to trash")
     }
 }
 

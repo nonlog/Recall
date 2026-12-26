@@ -189,7 +189,7 @@ impl App {
         }
     }
 
-    fn revalidate_selection(&mut self, store: &Store) -> (Vec<Session>, usize) {
+    pub(super) fn revalidate_selection(&mut self, store: &Store) -> (Vec<Session>, usize) {
         let mut present = Vec::with_capacity(self.selection.len());
         let mut missing_ids = HashSet::new();
         for session in self.selection.sessions() {

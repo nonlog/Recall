@@ -46,13 +46,22 @@ pub(crate) struct PendingForgetItem {
     pub(crate) source_label: String,
     pub(crate) title: String,
     pub(crate) native_ignored: bool,
+    pub(crate) native_bound: bool,
     pub(crate) sync_id: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct PendingForget {
     pub(crate) items: Vec<PendingForgetItem>,
     pub(crate) origin: ForgetOrigin,
+    pub(crate) has_trash_capability: bool,
+    pub(crate) trash_rx: Option<std::sync::mpsc::Receiver<anyhow::Result<()>>>,
+}
+
+impl PendingForget {
+    pub(crate) fn is_busy(&self) -> bool {
+        self.trash_rx.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

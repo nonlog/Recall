@@ -318,3 +318,132 @@ fn batch_forget_prunes_reconciled_missing_sessions_without_aborting_transaction(
     assert!(app.selection.is_empty());
     assert_eq!(app.status_message.as_deref(), Some("Selected session is already missing"));
 }
+
+#[test]
+fn session_trash_capability_visibility_and_native_bound_gating() {
+    let store = Store::open_in_memory().unwrap();
+    seed_session(&store, "native-1", "src-native-1", "Native Session", 2000);
+    seed_session(&store, "rem-1", "src-rem-1", "Remote Replica", 3000);
+    store.conn.execute("UPDATE sessions SET is_import = 1 WHERE id = 'rem-1'", []).unwrap();
+    store.conn.execute("DELETE FROM native_bindings WHERE session_id = 'rem-1'", []).unwrap();
+
+    let mut app = app_for_store(&store);
+    // Select both the remote replica and the native session.
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &store);
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &store);
+    assert_eq!(app.selection.len(), 2);
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL), &store);
+    assert!(matches!(app.mode, AppMode::ConfirmForget));
+    {
+        let pending = app.pending_forget.as_ref().unwrap();
+        assert!(!pending.has_trash_capability);
+        assert!(!pending.items[0].native_bound);
+        assert!(pending.items[1].native_bound);
+    }
+
+    // Without session_trash capability, [T] is hidden and pressing 't' is ignored.
+    let hidden = render_text(&app, 96, 24);
+    assert!(!hidden.contains("[T]"), "hidden:\n{hidden}");
+    app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE), &store);
+    assert!(matches!(app.mode, AppMode::ConfirmForget));
+
+    // With session_trash capability, [T] is visible, but mixed non-native selection blocks trash.
+    app.pending_forget.as_mut().unwrap().has_trash_capability = true;
+    let visible = render_text(&app, 96, 24);
+    assert!(visible.contains("[T]"), "visible:\n{visible}");
+    assert!(visible.contains("trash 2 native"), "visible:\n{visible}");
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE), &store);
+    assert!(matches!(app.mode, AppMode::Search));
+    assert!(app.pending_forget.is_none());
+    assert_eq!(app.results.len(), 2);
+    assert!(
+        app.status_message
+            .as_deref()
+            .is_some_and(|msg| msg.contains("Cannot trash sessions without local native files")),
+        "status: {:?}",
+        app.status_message
+    );
+}
+
+#[test]
+fn busy_trash_modal_locks_keys_and_reloads_store_on_success_and_partial_failure() {
+    let store = Store::open_in_memory().unwrap();
+    seed_session(&store, "s1", "src-1", "Alpha", 1000);
+    seed_session(&store, "s2", "src-2", "Beta", 2000);
+    seed_session(&store, "s3", "src-3", "Gamma", 3000);
+    let mut app = app_for_store(&store);
+
+    // Select Gamma (s3) and Beta (s2), open SelectedSessions -> ConfirmForget.
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &store);
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &store);
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &store);
+    assert!(matches!(app.mode, AppMode::SelectedSessions));
+    app.handle_key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE), &store);
+    assert!(matches!(app.mode, AppMode::ConfirmForget));
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    {
+        let pending = app.pending_forget.as_mut().unwrap();
+        pending.has_trash_capability = true;
+        pending.trash_rx = Some(rx);
+    }
+    assert!(app.is_trash_busy());
+
+    let busy_screen = render_text(&app, 96, 24);
+    assert!(
+        busy_screen.contains("Moving 2 sessions to trash... Please wait."),
+        "busy:\n{busy_screen}"
+    );
+    assert!(!busy_screen.contains("[Y]"), "busy:\n{busy_screen}");
+
+    // Keys must be ignored while PendingForget is busy.
+    for key in [
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+    ] {
+        app.handle_key(key, &store);
+    }
+    assert!(matches!(app.mode, AppMode::ConfirmForget));
+    assert!(app.is_trash_busy());
+    assert!(!app.sync_requested);
+
+    // Simulate partial delete in SQLite followed by an error from run_session_trash.
+    store.delete_session_data("codex", "src-3").unwrap();
+    tx.send(Err(anyhow::anyhow!("permission denied on src-2"))).unwrap();
+    app.poll_trash(&store);
+
+    assert!(!app.is_trash_busy());
+    assert!(app.pending_forget.is_none());
+    // Selection revalidated: s3 pruned, s2 remains selected -> returns to SelectedSessions.
+    assert!(matches!(app.mode, AppMode::SelectedSessions));
+    assert_eq!(app.selection.len(), 1);
+    assert_eq!(app.selection.sessions()[0].id, "s2");
+    assert_eq!(app.results.len(), 2);
+    assert_eq!(app.total_sessions, 2);
+    assert_eq!(app.status_message.as_deref(), Some("Trash failed: permission denied on src-2"));
+
+    // Now complete trashing the remaining selected session s2 successfully.
+    app.handle_key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE), &store);
+    let (tx2, rx2) = std::sync::mpsc::channel();
+    {
+        let pending = app.pending_forget.as_mut().unwrap();
+        pending.has_trash_capability = true;
+        pending.trash_rx = Some(rx2);
+    }
+    store.delete_session_data("codex", "src-2").unwrap();
+    tx2.send(Ok(())).unwrap();
+    app.poll_trash(&store);
+
+    assert!(matches!(app.mode, AppMode::Search));
+    assert!(app.selection.is_empty());
+    assert_eq!(app.results.len(), 1);
+    assert_eq!(app.results[0].session.id, "s1");
+    assert_eq!(app.total_sessions, 1);
+    assert_eq!(app.status_message.as_deref(), Some("Moved 1 session to trash"));
+}

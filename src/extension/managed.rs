@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Stdio};
 
 use anyhow::{Context, Result, bail};
 
@@ -57,6 +57,52 @@ pub(super) fn validate_capabilities(capabilities: &BTreeMap<String, u32>) -> Res
 
 pub(super) fn capabilities_supported(capabilities: &BTreeMap<String, u32>) -> bool {
     validate_capabilities(capabilities).is_ok()
+}
+
+pub(crate) fn has_capability(capability: Capability) -> Result<bool> {
+    has_capability_with_root(capability, &extension_root()?)
+}
+
+fn has_capability_with_root(capability: Capability, root: &Path) -> Result<bool> {
+    Ok(resolve_capability_binary(capability, root)?.is_some())
+}
+
+pub(crate) fn run_session_trash(ids: &[String]) -> Result<()> {
+    run_session_trash_with_root(ids, &extension_root()?)
+}
+
+fn run_session_trash_with_root(ids: &[String], root: &Path) -> Result<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let Some(path) = resolve_capability_binary(Capability::SessionTrash, root)? else {
+        bail!(
+            "no installed extension provides capability '{}'; run recall ext install delete",
+            Capability::SessionTrash.as_str()
+        );
+    };
+    let mut args = Vec::with_capacity(ids.len() * 2);
+    for id in ids {
+        args.push(OsString::from("--id"));
+        args.push(OsString::from(id));
+    }
+    let mut command = build_managed_command(&path, "delete", &args)?;
+    command.stdin(Stdio::null());
+    let output = command.output().with_context(|| format!("failed to run {}", path.display()))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let trimmed = stderr.trim();
+        if !trimmed.is_empty() {
+            bail!("{trimmed}");
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let trimmed_out = stdout.trim();
+        if !trimmed_out.is_empty() {
+            bail!("{trimmed_out}");
+        }
+        bail!("session_trash provider exited with {}", output.status);
+    }
+    Ok(())
 }
 
 pub(crate) fn run_capability_subcommand(
@@ -335,5 +381,49 @@ fi
             .status()
             .unwrap();
         assert!(status.success());
+    }
+
+    #[test]
+    fn has_capability_and_run_session_trash_fail_closed_when_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert!(!has_capability_with_root(Capability::SessionTrash, root).unwrap());
+        let err = run_session_trash_with_root(&["s-1".to_string()], root).unwrap_err();
+        assert!(err.to_string().contains("session_trash"), "err: {err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn has_capability_and_run_session_trash_capture_stdio_and_surface_trimmed_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let args_file = root.join("args.txt");
+        let provider_bin = package_binary_path(root, "alttrash", "0.1.0");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s' \"$*\" > '{}'\nfor arg in \"$@\"; do\n  if [ \"$arg\" = \"fail-id\" ]; then\n    printf '  cannot trash locked session  \\n' >&2\n    exit 7\n  fi\ndone\nprintf 'noisy stdout ignored\\n'\n",
+            args_file.display()
+        );
+        write_executable(&provider_bin, &script);
+
+        let mut extensions = BTreeMap::new();
+        extensions.insert(
+            "alttrash".to_string(),
+            InstalledExtension {
+                version: "0.1.0".to_string(),
+                description: "Trash provider".to_string(),
+                capabilities: BTreeMap::from([("session_trash".to_string(), 1)]),
+            },
+        );
+        save_installed_state(root, &InstalledState { schema: 1, extensions }).unwrap();
+
+        assert!(has_capability_with_root(Capability::SessionTrash, root).unwrap());
+        run_session_trash_with_root(&["s-1".to_string(), "s-2".to_string()], root).unwrap();
+        let recorded_args = fs::read_to_string(&args_file).unwrap();
+        assert_eq!(recorded_args, "delete --id s-1 --id s-2");
+        assert!(!recorded_args.contains("--yes"));
+
+        let err = run_session_trash_with_root(&["s-1".to_string(), "fail-id".to_string()], root)
+            .unwrap_err();
+        assert_eq!(err.to_string(), "cannot trash locked session");
     }
 }
