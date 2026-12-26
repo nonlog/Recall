@@ -540,30 +540,72 @@ fn selected_sessions_popup_renders_agent_icons_and_text_fallback() {
 
 #[test]
 fn clear_popup_area_neutralizes_straddling_cjk_border_cells() {
+    use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
+    use ratatui::style::{Color, Style};
     use ratatui::widgets::{Block, Borders};
 
+    let popup = Rect::new(4, 1, 10, 4);
+    let row_bg = THEME.selected_bg;
+    assert_ne!(row_bg, Color::Reset);
+
+    // 1. Highlighted underlying row keeps its background outside both popup borders.
     let mut terminal = Terminal::new(TestBackend::new(20, 6)).unwrap();
     terminal
         .draw(|f| {
-            // Write double-width CJK characters starting at x=3 (straddling popup.x=4)
-            // and x=13 (straddling popup.right()=14).
             let buf = f.buffer_mut();
-            buf.set_string(3, 2, "中", ratatui::style::Style::default());
-            buf.set_string(13, 2, "文", ratatui::style::Style::default());
+            buf.set_string(3, 2, "中", Style::default());
+            buf.set_string(13, 2, "文", Style::default());
+            buf.set_style(Rect::new(0, 2, 20, 1), Style::default().bg(row_bg));
 
-            let popup = Rect::new(4, 1, 10, 4);
             super::clear_popup_area(f, popup);
-            f.render_widget(Block::default().borders(Borders::ALL), popup);
+            f.render_widget(
+                Block::default().borders(Borders::ALL).style(Style::default().bg(THEME.popup_bg)),
+                popup,
+            );
         })
         .unwrap();
 
     let buf = terminal.backend().buffer();
-    // Straddling left CJK cell at x=3 must be neutralized to a single-width space.
     assert_eq!(buf[(3, 2)].symbol(), " ");
-    // Left and right popup borders must remain intact.
+    assert_eq!(buf[(3, 2)].bg, row_bg);
     assert_eq!(buf[(4, 2)].symbol(), "│");
     assert_eq!(buf[(13, 2)].symbol(), "│");
-    // Trailing continuation cell at x=14 must not remain empty.
     assert_eq!(buf[(14, 2)].symbol(), " ");
+    assert_eq!(buf[(14, 2)].bg, row_bg);
+
+    // 2. Default-style wide glyph overwritten by right border forces Buffer::diff to emit (14, 2).
+    let mut diff_term = Terminal::new(TestBackend::new(20, 6)).unwrap();
+    let mut prev = Buffer::empty(Rect::new(0, 0, 20, 6));
+    diff_term
+        .draw(|f| {
+            let buf = f.buffer_mut();
+            buf.set_string(3, 2, "中", Style::default());
+            buf.set_string(13, 2, "文", Style::default());
+            prev = buf.clone();
+        })
+        .unwrap();
+
+    let mut next = Buffer::empty(Rect::new(0, 0, 20, 6));
+    diff_term
+        .draw(|f| {
+            let buf = f.buffer_mut();
+            buf.set_string(3, 2, "中", Style::default());
+            buf.set_string(13, 2, "文", Style::default());
+
+            super::clear_popup_area(f, popup);
+            f.render_widget(
+                Block::default().borders(Borders::ALL).style(Style::default().bg(THEME.popup_bg)),
+                popup,
+            );
+            next = f.buffer_mut().clone();
+        })
+        .unwrap();
+
+    let updates = prev.diff(&next);
+    assert!(
+        updates.iter().any(|&(x, y, _)| (x, y) == (14, 2)),
+        "expected Buffer::diff to emit trailing cell (14, 2), got: {:?}",
+        updates.iter().map(|&(x, y, c)| (x, y, c.symbol())).collect::<Vec<_>>()
+    );
 }

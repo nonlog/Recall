@@ -11,6 +11,7 @@ mod usage_skills;
 mod viewing;
 
 use ratatui::Frame;
+use ratatui::buffer::{CellDiffOption, CellWidth};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::scrollbar;
@@ -95,20 +96,21 @@ pub(super) fn clear_popup_area(f: &mut Frame, area: Rect) {
         let left_x = visible.x - 1;
         for y in visible.y..visible.bottom() {
             if let Some(cell) = buf.cell_mut((left_x, y))
-                && UnicodeWidthStr::width(cell.symbol()) > 1
+                && cell.cell_width() > 1
             {
-                cell.set_symbol(" ");
+                cell.set_char(' ').set_diff_option(CellDiffOption::None);
             }
         }
     }
 
     let right_x = visible.right();
     if right_x < buf.area.right() {
+        let last_popup_x = right_x - 1;
         for y in visible.y..visible.bottom() {
-            if let Some(cell) = buf.cell_mut((right_x, y))
-                && cell.symbol().is_empty()
-            {
-                cell.reset();
+            let straddles_right =
+                buf.cell((last_popup_x, y)).is_some_and(|cell| cell.cell_width() > 1);
+            if straddles_right && let Some(cell) = buf.cell_mut((right_x, y)) {
+                cell.set_diff_option(CellDiffOption::AlwaysUpdate);
             }
         }
     }
